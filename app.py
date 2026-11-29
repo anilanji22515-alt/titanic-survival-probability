@@ -1,4 +1,4 @@
-"""Dimmed Titanic-themed Python Streamlit frontend with color-coded results and Web Audio sound effects."""
+"""Dim Titanic-themed Python Streamlit frontend with sound effects and bold typography."""
 
 import base64
 import os
@@ -7,6 +7,11 @@ import joblib
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+from sound_effects import (
+    generate_crash_sound_b64,
+    generate_select_sound_b64,
+    generate_win_sound_b64,
+)
 from train_model import FEATURES, train_and_save
 
 MODEL_PATH = "titanic_logistic_model.pkl"
@@ -22,186 +27,34 @@ def load_model():
 
 
 @st.cache_data
-def get_base64_image(image_path: str) -> str:
-    """Read a local image file and return its base64-encoded string."""
-    if not os.path.exists(image_path):
+def get_sounds() -> dict[str, str]:
+    """Pre-generate base64 WAV sound effects once."""
+    return {
+        "select": generate_select_sound_b64(),
+        "win": generate_win_sound_b64(),
+        "crash": generate_crash_sound_b64(),
+    }
+
+
+@st.cache_data
+def load_bg_base64() -> str:
+    """Load the dim Titanic ship background image as base64."""
+    if not os.path.exists(BG_IMAGE_PATH):
         return ""
-    with open(image_path, "rb") as img_file:
-        return base64.b64encode(img_file.read()).decode("utf-8")
+    with open(BG_IMAGE_PATH, "rb") as f:
+        return base64.b64encode(f.read()).decode("ascii")
 
 
-def inject_feature_sound_listener():
-    """Attach a Web Audio API listener in the parent DOM for feature selection sounds."""
-    components.html(
-        """
-        <script>
-        (function() {
-            const parentDoc = window.parent.document;
-            const parentWin = window.parent;
-
-            function getAudioCtx() {
-                if (!parentWin._titanicAudioCtx) {
-                    const AudioCtx = parentWin.AudioContext || parentWin.webkitAudioContext;
-                    if (AudioCtx) {
-                        parentWin._titanicAudioCtx = new AudioCtx();
-                    }
-                }
-                if (parentWin._titanicAudioCtx && parentWin._titanicAudioCtx.state === "suspended") {
-                    parentWin._titanicAudioCtx.resume();
-                }
-                return parentWin._titanicAudioCtx;
-            }
-
-            function playSelectSound() {
-                const nowMs = Date.now();
-                if (parentWin._lastSelectSound && nowMs - parentWin._lastSelectSound < 120) {
-                    return;
-                }
-                parentWin._lastSelectSound = nowMs;
-                const ctx = getAudioCtx();
-                if (!ctx) return;
-
-                const t = ctx.currentTime;
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = "triangle";
-                osc.frequency.setValueAtTime(520, t);
-                osc.frequency.exponentialRampToValueAtTime(780, t + 0.08);
-
-                gain.gain.setValueAtTime(0.18, t);
-                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
-
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start(t);
-                osc.stop(t + 0.12);
-            }
-
-            if (!parentWin._titanicListenersAttached) {
-                parentWin._titanicListenersAttached = true;
-
-                parentDoc.addEventListener("click", function(e) {
-                    const target = e.target;
-                    if (!target) return;
-                    if (
-                        target.closest('[role="option"]') ||
-                        target.closest('button[data-testid="stNumberInputStepUp"]') ||
-                        target.closest('button[data-testid="stNumberInputStepDown"]') ||
-                        target.closest('div[data-baseweb="select"]')
-                    ) {
-                        playSelectSound();
-                    }
-                }, true);
-
-                parentDoc.addEventListener("change", function(e) {
-                    const target = e.target;
-                    if (target && (target.tagName === "INPUT" || target.tagName === "SELECT")) {
-                        playSelectSound();
-                    }
-                }, true);
-            }
-        })();
-        </script>
-        """,
-        height=0,
+def play_sound(sound_b64: str) -> None:
+    """Play a base64-encoded WAV sound effect cleanly in the browser."""
+    uid = int(time.time() * 1000)
+    html = (
+        f"<!-- {uid} -->"
+        f'<audio autoplay style="display:none;">'
+        f'<source src="data:audio/wav;base64,{sound_b64}" type="audio/wav">'
+        f"</audio>"
     )
-
-
-def play_outcome_sound(survived: bool, nonce: float):
-    """Play a winning fanfare when survived=True or a crash sound when survived=False."""
-    if survived:
-        js = f"""
-        <script>
-        // nonce: {nonce}
-        (function() {{
-            const parentWin = window.parent;
-            const AudioCtx = parentWin.AudioContext || parentWin.webkitAudioContext;
-            if (!AudioCtx) return;
-            if (!parentWin._titanicAudioCtx) {{
-                parentWin._titanicAudioCtx = new AudioCtx();
-            }}
-            const ctx = parentWin._titanicAudioCtx;
-            if (ctx.state === "suspended") ctx.resume();
-
-            const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
-            notes.forEach((freq, idx) => {{
-                const t = ctx.currentTime + idx * 0.11;
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = "triangle";
-                osc.frequency.setValueAtTime(freq, t);
-
-                const dur = idx === notes.length - 1 ? 0.5 : 0.18;
-                gain.gain.setValueAtTime(0.001, t);
-                gain.gain.linearRampToValueAtTime(0.28, t + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start(t);
-                osc.stop(t + dur + 0.02);
-            }});
-        }})();
-        </script>
-        """
-    else:
-        js = f"""
-        <script>
-        // nonce: {nonce}
-        (function() {{
-            const parentWin = window.parent;
-            const AudioCtx = parentWin.AudioContext || parentWin.webkitAudioContext;
-            if (!AudioCtx) return;
-            if (!parentWin._titanicAudioCtx) {{
-                parentWin._titanicAudioCtx = new AudioCtx();
-            }}
-            const ctx = parentWin._titanicAudioCtx;
-            if (ctx.state === "suspended") ctx.resume();
-
-            const t = ctx.currentTime;
-
-            // 1. Crash noise burst
-            const bufferSize = ctx.sampleRate * 0.8;
-            const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-            const data = buffer.getChannelData(0);
-            for (let i = 0; i < bufferSize; i++) {{
-                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.22));
-            }}
-            const noise = ctx.createBufferSource();
-            noise.buffer = buffer;
-
-            const filter = ctx.createBiquadFilter();
-            filter.type = "lowpass";
-            filter.frequency.setValueAtTime(1400, t);
-            filter.frequency.exponentialRampToValueAtTime(120, t + 0.75);
-
-            const noiseGain = ctx.createGain();
-            noiseGain.gain.setValueAtTime(0.45, t);
-            noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
-
-            noise.connect(filter);
-            filter.connect(noiseGain);
-            noiseGain.connect(ctx.destination);
-            noise.start(t);
-
-            // 2. Deep descending impact thud
-            const osc = ctx.createOscillator();
-            const oscGain = ctx.createGain();
-            osc.type = "sawtooth";
-            osc.frequency.setValueAtTime(150, t);
-            osc.frequency.exponentialRampToValueAtTime(34, t + 0.75);
-
-            oscGain.gain.setValueAtTime(0.32, t);
-            oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
-
-            osc.connect(oscGain);
-            oscGain.connect(ctx.destination);
-            osc.start(t);
-            osc.stop(t + 0.82);
-        }})();
-        </script>
-        """
-    components.html(js, height=0)
+    components.html(html, height=0)
 
 
 def main():
@@ -210,12 +63,12 @@ def main():
         layout="centered",
     )
 
-    bg_b64 = get_base64_image(BG_IMAGE_PATH)
+    bg_b64 = load_bg_base64()
     bg_css = (
-        f'background-image: linear-gradient(rgba(6, 12, 22, 0.62), rgba(6, 12, 22, 0.74)), '
+        f'background-image: linear-gradient(rgba(8, 12, 22, 0.58), rgba(8, 12, 22, 0.68)), '
         f'url("data:image/jpeg;base64,{bg_b64}");'
         if bg_b64
-        else "background: linear-gradient(135deg, #0A1220 0%, #16243B 100%);"
+        else "background-color: #0B1120;"
     )
 
     st.markdown(
@@ -230,11 +83,11 @@ def main():
             font-weight: 700 !important;
         }}
         [data-testid="stHeader"] {{
-            background-color: rgba(0, 0, 0, 0) !important;
+            background: transparent !important;
         }}
         .block-container {{
-            background-color: rgba(10, 18, 32, 0.58) !important;
-            border: 1px solid rgba(255, 255, 255, 0.2) !important;
+            background: rgba(10, 15, 28, 0.58) !important;
+            border: 1px solid rgba(255, 255, 255, 0.18) !important;
             border-radius: 14px !important;
             padding: 2.2rem 2rem !important;
             margin-top: 2rem !important;
@@ -247,20 +100,21 @@ def main():
             text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
             margin-bottom: 0.4rem !important;
         }}
-        p, .stMarkdown p {{
-            color: #F8FAFC !important;
+        .subtitle-text {{
+            color: #FFFFFF !important;
             font-size: 1.15rem !important;
             font-weight: 700 !important;
+            margin-bottom: 1.5rem !important;
         }}
-        label, [data-testid="stWidgetLabel"] p {{
+        [data-testid="stWidgetLabel"] p {{
             color: #FFFFFF !important;
             font-size: 1.18rem !important;
-            font-weight: 700 !important;
+            font-weight: 800 !important;
         }}
         div[data-baseweb="select"] > div,
         div[data-baseweb="input"] > div,
         input, select {{
-            background-color: rgba(15, 23, 42, 0.88) !important;
+            background-color: rgba(15, 23, 42, 0.85) !important;
             color: #FFFFFF !important;
             font-size: 1.12rem !important;
             font-weight: 700 !important;
@@ -268,49 +122,62 @@ def main():
             border-radius: 8px !important;
         }}
         .stButton > button {{
-            background-color: rgba(255, 255, 255, 0.95) !important;
+            background-color: #FFFFFF !important;
             color: #0F172A !important;
             border: 2px solid #FFFFFF !important;
             border-radius: 8px !important;
-            padding: 0.65rem 1.5rem !important;
+            padding: 0.7rem 1.75rem !important;
             font-size: 1.2rem !important;
             font-weight: 800 !important;
-            margin-top: 0.6rem !important;
+            margin-top: 0.75rem !important;
             width: 100%;
         }}
         .stButton > button:hover {{
             background-color: #E2E8F0 !important;
-            color: #000000 !important;
+            color: #020617 !important;
         }}
         .result-card-survived {{
-            background-color: rgba(22, 163, 74, 0.88);
+            background-color: rgba(22, 163, 74, 0.92);
             border: 2px solid #4ADE80;
-            border-radius: 10px;
-            padding: 1.4rem;
+            border-radius: 12px;
+            padding: 1.4rem 1.5rem;
             margin-top: 1.25rem;
             color: #FFFFFF;
         }}
         .result-card-not-survived {{
-            background-color: rgba(220, 38, 38, 0.88);
+            background-color: rgba(220, 38, 38, 0.92);
             border: 2px solid #F87171;
-            border-radius: 10px;
-            padding: 1.4rem;
+            border-radius: 12px;
+            padding: 1.4rem 1.5rem;
             margin-top: 1.25rem;
             color: #FFFFFF;
+        }}
+        .result-title {{
+            margin-top: 0;
+            margin-bottom: 0.6rem;
+            color: #FFFFFF !important;
+            font-size: 1.55rem !important;
+            font-weight: 800 !important;
+        }}
+        .result-metric {{
+            font-size: 1.3rem !important;
+            font-weight: 800 !important;
+            margin-bottom: 0.35rem;
+            color: #FFFFFF !important;
         }}
         </style>
         """,
         unsafe_allow_html=True,
     )
 
-    inject_feature_sound_listener()
-
     st.title("Titanic Survival Probability Predictor")
-    st.write(
-        "Enter passenger details below to estimate survival probability using the Logistic Regression model."
+    st.markdown(
+        '<p class="subtitle-text">Enter passenger details below to estimate survival probability using the Logistic Regression model.</p>',
+        unsafe_allow_html=True,
     )
 
     model = load_model()
+    sounds = get_sounds()
 
     pclass_label = st.selectbox(
         "Passenger Class",
@@ -325,35 +192,45 @@ def main():
     gender = st.selectbox("Gender", options=["Male", "Female"], index=0)
     sex = 0 if gender == "Male" else 1
 
-    if st.button("Predict Survival Probability"):
+    current_inputs = (pclass, age, fare, gender)
+    if "prev_inputs" not in st.session_state:
+        st.session_state["prev_inputs"] = current_inputs
+        feature_changed = False
+    else:
+        feature_changed = st.session_state["prev_inputs"] != current_inputs
+        st.session_state["prev_inputs"] = current_inputs
+
+    predict_clicked = st.button("Predict Survival Probability")
+
+    if predict_clicked:
         input_df = pd.DataFrame(
             [{"Pclass": pclass, "Age": age, "Fare": fare, "Sex": sex}],
             columns=FEATURES,
         )
         prob = float(model.predict_proba(input_df)[0][1])
         pred = int(model.predict(input_df)[0])
-        survived = pred == 1
-        outcome = "Survived" if survived else "Did Not Survive"
-        card_class = "result-card-survived" if survived else "result-card-not-survived"
+
+        if pred == 1:
+            outcome = "Survived"
+            card_class = "result-card-survived"
+            play_sound(sounds["win"])
+        else:
+            outcome = "Did Not Survive"
+            card_class = "result-card-not-survived"
+            play_sound(sounds["crash"])
 
         st.markdown(
             f"""
             <div class="{card_class}">
-                <h2 style="margin-top:0; color:#FFFFFF; font-size:1.65rem; font-weight:800;">
-                    Prediction Result
-                </h2>
-                <p style="font-size:1.35rem; font-weight:800; margin-bottom:0.5rem; color:#FFFFFF;">
-                    Survival Probability: {prob * 100:.2f}%
-                </p>
-                <p style="font-size:1.35rem; font-weight:800; margin-bottom:0; color:#FFFFFF;">
-                    Predicted Outcome: {outcome}
-                </p>
+                <div class="result-title">Prediction Result</div>
+                <div class="result-metric">Survival Probability: {prob * 100:.2f}%</div>
+                <div class="result-metric" style="margin-bottom:0;">Predicted Outcome: {outcome}</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-
-        play_outcome_sound(survived=survived, nonce=time.time())
+    elif feature_changed:
+        play_sound(sounds["select"])
 
 
 if __name__ == "__main__":
