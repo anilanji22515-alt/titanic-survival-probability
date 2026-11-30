@@ -2,6 +2,7 @@
 
 import base64
 import os
+import sys
 import time
 import joblib
 import matplotlib
@@ -10,22 +11,56 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
 from sound_effects import (
     generate_crash_sound_b64,
     generate_select_sound_b64,
     generate_win_sound_b64,
 )
-from train_model import FEATURES, train_and_save
 
-MODEL_PATH = "titanic_logistic_model.pkl"
-BG_IMAGE_PATH = os.path.join("assets", "titanic_bg.jpg")
+try:
+    from train_model import FEATURES, train_and_save
+except ModuleNotFoundError:
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    FEATURES = ["Pclass", "Age", "Fare", "Sex"]
+
+    def train_and_save(
+        data_path: str = os.path.join(BASE_DIR, "preprocessed_titanic.csv"),
+        model_path: str = os.path.join(BASE_DIR, "titanic_logistic_model.pkl"),
+    ) -> None:
+        df = pd.read_csv(data_path)
+        X, y = df[FEATURES], df["Survived"]
+        X_train, _, y_train, _ = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y
+        )
+        pipeline = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("classifier", LogisticRegression(max_iter=1000, random_state=42)),
+            ]
+        )
+        pipeline.fit(X_train, y_train)
+        joblib.dump(pipeline, model_path)
+
+
+MODEL_PATH = os.path.join(BASE_DIR, "titanic_logistic_model.pkl")
+DATA_PATH = os.path.join(BASE_DIR, "preprocessed_titanic.csv")
+BG_IMAGE_PATH = os.path.join(BASE_DIR, "assets", "titanic_bg.jpg")
 
 
 @st.cache_resource
 def load_model():
     """Load the trained Logistic Regression pipeline, training it if missing."""
     if not os.path.exists(MODEL_PATH):
-        train_and_save()
+        train_and_save(data_path=DATA_PATH, model_path=MODEL_PATH)
     return joblib.load(MODEL_PATH)
 
 
