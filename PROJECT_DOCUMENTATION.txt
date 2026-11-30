@@ -1,0 +1,129 @@
+================================================================================
+TITANIC SURVIVAL PROBABILITY PREDICTOR - PROJECT DOCUMENTATION
+================================================================================
+
+1. PROJECT OVERVIEW
+--------------------------------------------------------------------------------
+This project predicts whether a passenger on the Titanic would survive and
+calculates their survival probability (%) based on four inputs:
+  - Passenger Class (1st, 2nd, or 3rd)
+  - Age (in years)
+  - Fare (ticket price)
+  - Gender (Male or Female)
+
+Everything (data preprocessing, model training, web frontend, and sound effects)
+is built using Python.
+
+
+2. STEP-BY-STEP WORK DONE
+--------------------------------------------------------------------------------
+
+STEP 1: DATA PREPROCESSING (Branch: ajay)
+- Raw dataset: train_and_test2.csv (1,309 rows and 28 columns from Kaggle).
+- Cleaned the raw data using preprocessing.ipynb:
+  1. Removed 19 unnecessary all-zero columns (zero, zero.1, ..., zero.18) and
+     the Passengerid column.
+  2. Renamed "2urvived" to "Survived" and "sibsp" to "SibSp" for clarity.
+  3. Filled the 2 missing values in "Embarked" using the most common value (mode).
+  4. Converted categorical and target columns to clean integer types.
+  5. Saved the cleaned dataset as preprocessed_titanic.csv (1,309 rows, 8
+     columns, 0 missing values).
+
+Files on branch "ajay":
+  - train_and_test2.csv
+  - preprocessing.ipynb
+  - preprocessed_titanic.csv
+
+
+STEP 2: MODEL TRAINING (Branch: sravani)
+- Built train_model.py to train a Logistic Regression model on
+  preprocessed_titanic.csv.
+- Used 4 input features: Pclass, Age, Fare, Sex; and target: Survived.
+- Split data into 80% training (1,047 rows) and 20% testing (262 rows).
+- Used StandardScaler + LogisticRegression inside a scikit-learn Pipeline.
+- Model Evaluation Results:
+  - Accuracy: 0.7443 (74.43%)
+  - ROC-AUC: 0.7519
+- Saved the trained model to titanic_logistic_model.pkl and metrics to
+  model_metrics.json.
+
+Files added on branch "sravani":
+  - train_model.py
+  - titanic_logistic_model.pkl
+  - model_metrics.json
+
+
+STEP 3: FRONTEND WEB APP & THEME + SOUND EFFECTS (Branch: vignesh)
+- Built the web interface using Python and Streamlit (app.py).
+- Visual Theme:
+  - Slightly dim Titanic ship background image (assets/titanic_bg.jpg).
+  - White headings (#FFFFFF) and bold, larger fonts throughout the app.
+  - Green prediction result card when the outcome is "Survived".
+  - Red prediction result card when the outcome is "Did Not Survive".
+- Sound Effects (pure Python WAV synthesis in sound_effects.py):
+  - Selection sound: plays a short chime whenever you change Passenger Class,
+    Age, Fare, or Gender.
+  - Winning sound: plays an ascending fanfare when the prediction is Survived.
+  - Crashed sound: plays a low impact crash sound when the prediction is
+    Did Not Survive.
+
+Files added/updated on branch "vignesh":
+  - app.py
+  - sound_effects.py
+  - requirements.txt
+  - .streamlit/config.toml
+  - assets/titanic_bg.jpg
+
+
+3. GIT COMMANDS FOR EACH BRANCH
+--------------------------------------------------------------------------------
+Repository: https://github.com/anilanji22515-alt/titanic-survival-probability.git
+
+--- Initial Setup ---
+git init
+git remote add origin https://github.com/anilanji22515-alt/titanic-survival-probability.git
+git fetch origin main
+
+--- Branch 1: ajay (Preprocessing) ---
+git checkout -b ajay origin/main
+git add train_and_test2.csv preprocessing.ipynb preprocessed_titanic.csv
+git -c user.name="anilanji22515-alt" -c user.email="anilanji22515@gmail.com" commit -m "Add raw dataset, preprocessing notebook, and preprocessed CSV"
+git push -u origin ajay
+
+--- Branch 2: sravani (Logistic Regression Model) ---
+git checkout -b sravani
+git add train_model.py titanic_logistic_model.pkl model_metrics.json
+git -c user.name="bandarusravani227-commits" -c user.email="bandarusravani227-commits@users.noreply.github.com" commit -m "Add Logistic Regression model training and saved model"
+git push -u origin sravani
+
+--- Branch 3: vignesh (Frontend App, Theme & Sound Effects) ---
+git checkout -b vignesh
+git add app.py requirements.txt .streamlit/config.toml
+git -c user.name="vignesh-aiml-titanic" -c user.email="vignesh-aiml-titanic@users.noreply.github.com" commit -m "Add Python Streamlit frontend for survival probability"
+git push -u origin vignesh
+
+--- Updating Branch 3: vignesh (Dim Titanic Theme & Sound Effects) ---
+git add app.py sound_effects.py .streamlit/config.toml assets/titanic_bg.jpg
+git -c user.name="vignesh-aiml-titanic" -c user.email="vignesh-aiml-titanic@users.noreply.github.com" commit -m "Update theme to dim Titanic ship with bold white headings, green/red results, and sound effects"
+git push origin vignesh
+
+
+4. HOW TO RUN LOCALLY
+--------------------------------------------------------------------------------
+1. Install required Python packages:
+   pip install -r requirements.txt
+
+2. Start the Streamlit app:
+   streamlit run app.py
+
+
+5. HOW TO DEPLOY ON RENDER (render.com)
+--------------------------------------------------------------------------------
+1. Connect GitHub repo: anilanji22515-alt/titanic-survival-probability
+2. Branch: vignesh (or main after merging pull requests)
+3. Runtime: Python 3
+4. Build Command:
+   pip install -r requirements.txt
+5. Start Command:
+   streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+================================================================================
