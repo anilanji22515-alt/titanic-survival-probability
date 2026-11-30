@@ -4,6 +4,9 @@ import base64
 import os
 import time
 import joblib
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
@@ -55,6 +58,102 @@ def play_sound(sound_b64: str) -> None:
         f"</audio>"
     )
     components.html(html, height=0)
+
+
+def render_feature_impact_charts(model, input_df: pd.DataFrame) -> None:
+    """Render global and passenger-specific feature impact charts using Matplotlib."""
+    scaler = model.named_steps["scaler"]
+    clf = model.named_steps["classifier"]
+    coefs = clf.coef_[0]
+    z_vals = scaler.transform(input_df)[0]
+    contributions = z_vals * coefs
+
+    display_names = ["Passenger Class", "Age", "Fare", "Gender"]
+
+    # 1. Passenger-specific feature impact (log-odds contribution)
+    fig1, ax1 = plt.subplots(figsize=(6.8, 3.4), facecolor="#0F172A")
+    ax1.set_facecolor("#0F172A")
+    colors1 = ["#22C55E" if v >= 0 else "#EF4444" for v in contributions]
+    bars1 = ax1.barh(display_names, contributions, color=colors1, height=0.55)
+    ax1.axvline(0, color="#FFFFFF", linewidth=1.0)
+    ax1.set_title(
+        "Your Input: Feature Impact on Survival Odds",
+        color="#FFFFFF",
+        fontsize=12.5,
+        fontweight="bold",
+        pad=10,
+    )
+    ax1.set_xlabel(
+        "Log-Odds Contribution (+ Increases Survival, - Decreases Survival)",
+        color="#E2E8F0",
+        fontsize=9.5,
+        fontweight="bold",
+    )
+    ax1.tick_params(colors="#FFFFFF", labelsize=10.5)
+    for label in ax1.get_yticklabels() + ax1.get_xticklabels():
+        label.set_fontweight("bold")
+    for spine in ax1.spines.values():
+        spine.set_color("#475569")
+    ax1.grid(axis="x", color="#334155", alpha=0.5)
+    pad1 = max(0.35, float(max(abs(contributions))) * 0.25)
+    ax1.set_xlim(min(contributions) - pad1, max(contributions) + pad1)
+    for bar, val in zip(bars1, contributions):
+        off = 0.03 if val >= 0 else -0.03
+        ha = "left" if val >= 0 else "right"
+        ax1.text(
+            val + off,
+            bar.get_y() + bar.get_height() / 2,
+            f"{val:+.3f}",
+            va="center",
+            ha=ha,
+            color="#FFFFFF",
+            fontsize=10,
+            fontweight="bold",
+        )
+    st.pyplot(fig1, use_container_width=True)
+    plt.close(fig1)
+
+    # 2. Global model feature importance (standardized coefficients)
+    fig2, ax2 = plt.subplots(figsize=(6.8, 3.4), facecolor="#0F172A")
+    ax2.set_facecolor("#0F172A")
+    colors2 = ["#22C55E" if v >= 0 else "#EF4444" for v in coefs]
+    bars2 = ax2.barh(display_names, coefs, color=colors2, height=0.55)
+    ax2.axvline(0, color="#FFFFFF", linewidth=1.0)
+    ax2.set_title(
+        "Overall Model Feature Importance (Standardized Weights)",
+        color="#FFFFFF",
+        fontsize=12.5,
+        fontweight="bold",
+        pad=10,
+    )
+    ax2.set_xlabel(
+        "Standardized Logistic Regression Coefficient",
+        color="#E2E8F0",
+        fontsize=9.5,
+        fontweight="bold",
+    )
+    ax2.tick_params(colors="#FFFFFF", labelsize=10.5)
+    for label in ax2.get_yticklabels() + ax2.get_xticklabels():
+        label.set_fontweight("bold")
+    for spine in ax2.spines.values():
+        spine.set_color("#475569")
+    ax2.grid(axis="x", color="#334155", alpha=0.5)
+    ax2.set_xlim(min(coefs) - 0.35, max(coefs) + 0.35)
+    for bar, val in zip(bars2, coefs):
+        off = 0.03 if val >= 0 else -0.03
+        ha = "left" if val >= 0 else "right"
+        ax2.text(
+            val + off,
+            bar.get_y() + bar.get_height() / 2,
+            f"{val:+.3f}",
+            va="center",
+            ha=ha,
+            color="#FFFFFF",
+            fontsize=10,
+            fontweight="bold",
+        )
+    st.pyplot(fig2, use_container_width=True)
+    plt.close(fig2)
 
 
 def main():
@@ -200,13 +299,23 @@ def main():
         feature_changed = st.session_state["prev_inputs"] != current_inputs
         st.session_state["prev_inputs"] = current_inputs
 
-    predict_clicked = st.button("Predict Survival Probability")
+    col1, col2 = st.columns(2)
+    with col1:
+        predict_clicked = st.button("Predict Survival Probability")
+    with col2:
+        impact_clicked = st.button("Feature Impact")
+
+    if "show_feature_impact" not in st.session_state:
+        st.session_state["show_feature_impact"] = False
+    if impact_clicked:
+        st.session_state["show_feature_impact"] = True
+
+    input_df = pd.DataFrame(
+        [{"Pclass": pclass, "Age": age, "Fare": fare, "Sex": sex}],
+        columns=FEATURES,
+    )
 
     if predict_clicked:
-        input_df = pd.DataFrame(
-            [{"Pclass": pclass, "Age": age, "Fare": fare, "Sex": sex}],
-            columns=FEATURES,
-        )
         prob = float(model.predict_proba(input_df)[0][1])
         pred = int(model.predict(input_df)[0])
 
@@ -229,8 +338,15 @@ def main():
             """,
             unsafe_allow_html=True,
         )
-    elif feature_changed:
+    elif impact_clicked or feature_changed:
         play_sound(sounds["select"])
+
+    if st.session_state["show_feature_impact"]:
+        st.markdown(
+            '<h3 style="color:#FFFFFF; font-weight:800; margin-top:1.25rem;">Feature Impact Charts</h3>',
+            unsafe_allow_html=True,
+        )
+        render_feature_impact_charts(model, input_df)
 
 
 if __name__ == "__main__":
