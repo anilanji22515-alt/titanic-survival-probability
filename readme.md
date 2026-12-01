@@ -46,7 +46,7 @@ The model provides:
 
 🚀 Live Application
 
-"Click here to open the Titanic Survival Predictor" (PASTE_YOUR_STREAMLIT_APP_LINK_HERE)
+"Click here to open the Titanic Survival Predictor" (https://titanic-survival-probability-g3v0.onrender.com/)
 
 📁 Project Structure
 
